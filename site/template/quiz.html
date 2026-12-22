@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Куиз</title>
+<style>
+:root{--font-main:"Segoe UI"}
+/*FONTS*/
+:root{--bg:#101C2D;--card:#26394E;--ink:#F5F5F0;--muted:#B6C5D6;--foot:#A9B9CA;--rule:#34465D;--warn:#FF6B6B}
+/* "locl" off: with lang="bg" some fonts (Aptos) switch to Bulgarian letter shapes; the slides use the standard ones. */
+*{box-sizing:border-box;margin:0;padding:0;font-feature-settings:"locl" 0}
+html,body{width:100%;height:100%;overflow:hidden;background:#05080E}
+body{font-family:var(--font-main),"Segoe UI",system-ui,-apple-system,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;user-select:none}
+body.idle,body.idle *{cursor:none!important}
+
+/* 1280x720 stage, scaled to fit the window */
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:720px;background:var(--bg);overflow:hidden;transform:translate(-50%,-50%)}
+.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s}
+.slide.active{opacity:1;visibility:visible;transition:opacity .25s ease}
+.a{position:absolute}
+.tb{display:flex;flex-direction:column;justify-content:center;text-wrap-style:pretty}
+.tb p+p{margin-top:.45em}
+.nw{white-space:nowrap}
+.c{text-align:center;text-wrap-style:balance}.b{font-weight:700}.pre{white-space:pre}
+.ink{color:var(--ink)}.muted{color:var(--muted)}.acc{color:var(--accent)}
+
+/* slide chrome (positions from the original PPTX) */
+.topbar{left:0;top:0;width:1280px;height:12px;background:var(--accent)}
+.brand{left:60px;top:32px;width:480px;height:25px;font-size:17.3px;font-weight:700;color:var(--accent)}
+.crumb{left:538px;top:32px;width:682px;height:25px;font-size:17.3px;color:var(--muted);text-align:right}
+.rule{left:62px;top:674px;width:1155px;height:2px;background:var(--rule)}
+.foot{left:62px;top:681px;width:864px;height:22px;font-size:14.7px;color:var(--foot)}
+.num{left:1114px;top:681px;width:101px;height:22px;font-size:14.7px;color:var(--foot);text-align:right}
+.meta{left:62px;top:627px;width:1152px;height:35px;font-size:18.7px;font-weight:700;color:var(--accent);text-align:right;pointer-events:none}
+.head{left:62px;top:75px;width:1152px;height:53px;font-size:30.7px;font-weight:700;color:var(--accent)}
+
+/* lists */
+.list{list-style:none}
+.list li{position:relative;font-size:inherit;line-height:1.2;padding:14px 0 14px 40px;text-wrap-style:pretty}
+.list li::before{content:"";position:absolute;left:0;top:50%;width:16px;height:16px;border-radius:4px;background:var(--accent);transform:translateY(-50%)}
+.ans{list-style:none;line-height:1.3}
+.ans.cols{columns:2;column-gap:70px}
+.ans li{display:flex;gap:.45em;break-inside:avoid;padding:.14em 0}
+.ans b{flex:none;min-width:1.5em;text-align:right;color:var(--accent)}
+
+/* answer option cards */
+.card{background:var(--card);border-radius:17px}
+
+/* image pairs: both images get the same height (set by layoutPair) */
+.pair{display:flex;gap:40px;justify-content:center;align-items:center}
+.pair img{display:block;flex:none;max-width:calc(50% - 20px);max-height:100%;filter:drop-shadow(0 10px 22px rgba(0,0,0,.45))}
+.pair .ph{flex:1;height:100%;border:3px dashed var(--rule);border-radius:16px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:26px}
+
+/* audio / video questions */
+.icon{fill:currentColor;color:var(--accent);transition:opacity .3s}
+.playing .icon{animation:beat .45s ease-in-out infinite alternate}
+@keyframes beat{to{transform:scale(1.08)}}
+.clip{left:490px;top:316px;width:300px;height:6px;border-radius:3px;background:var(--rule);overflow:hidden;opacity:0;transition:opacity .3s}
+.clip i{display:block;height:100%;background:var(--accent);transform-origin:left;transform:scaleX(0)}
+.started .clip{opacity:1}
+.vid{background:#000;border-radius:10px;opacity:0;transition:opacity .3s}
+.started .vid{opacity:1}
+.video.started .icon,.video.started .prompt{opacity:0}
+.prompt{transition:opacity .3s}
+
+/* final */
+.blackbox{background:#05080E;border-radius:40px;color:var(--accent);font-size:117px;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+
+/* timer */
+.timer{left:62px;top:612px;width:880px;height:52px;display:flex;align-items:center;gap:16px;cursor:pointer;color:var(--accent)}
+.timer svg{width:52px;height:52px;flex:none}
+.timer .trk{fill:none;stroke:var(--rule);stroke-width:5}
+.timer .prg{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;transform:rotate(-90deg);transform-origin:26px 26px}
+.timer svg path,.timer svg rect{fill:currentColor}
+.i-play,.i-pause{display:none}
+.timer[data-state=idle] .i-play,.timer[data-state=starting] .i-play{display:block}
+.timer[data-state=paused] .i-pause{display:block}
+.digits{font-size:34px;font-weight:700;min-width:88px;font-variant-numeric:tabular-nums}
+/* the bar is the full height of the timer row, so it is easy to hit; click or drag on it to move the timer */
+.bar{flex:1;align-self:stretch;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.bar span{flex:1;height:10px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;transition:height .15s,border-radius .15s}
+.bar:hover span{height:16px;border-radius:8px}
+.bar i{display:block;height:100%;background:currentColor;transform-origin:left}
+.timer[data-state=idle] .bar i{opacity:.35}
+.timer[data-state=paused] .digits{animation:blink 1.2s steps(2,start) infinite}
+.msg{display:none;font-size:30px;font-weight:700}
+.timer.warn,.timer[data-state=done]{color:var(--warn)}
+.timer.warn[data-state=running] .digits{animation:pulse 1s ease-in-out infinite}
+.timer[data-state=done] .msg{display:block}
+@keyframes pulse{50%{transform:scale(1.15)}}
+@keyframes blink{50%{opacity:.25}}
+
+/* presenter UI (outside the stage, not scaled) */
+#bar{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:6px 8px;background:rgba(10,17,28,.88);border:1px solid #2a3a50;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.4);transition:opacity .3s;z-index:5}
+body.idle #bar{opacity:0;pointer-events:none}
+#bar button,#bar a{display:inline-flex;align-items:center;gap:6px;height:36px;min-width:36px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#dbe4ef;font:600 14px var(--font-main),"Segoe UI",system-ui,sans-serif;text-decoration:none;cursor:pointer;justify-content:center}
+#bar button:hover,#bar a:hover{background:#22324a}
+#bar svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bar .sep{width:1px;height:22px;background:#2a3a50;margin:0 4px}
+#count{display:inline-flex;align-items:center;gap:5px;padding:0 4px;color:#9fb0c6;font:600 14px var(--font-main),"Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#goto{width:44px;height:28px;padding:0;border:1px solid #2a3a50;border-radius:6px;background:#0d1624;color:#e6edf5;font:inherit;text-align:center;outline:none;cursor:text}
+#goto:hover{border-color:#3d5170}
+#goto:focus{border-color:#65D9B7;background:#14223a}
+#toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);padding:10px 18px;border-radius:10px;background:rgba(10,17,28,.92);border:1px solid #2a3a50;color:#e6edf5;font:600 16px var(--font-main),"Segoe UI",system-ui,sans-serif;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6}
+#toast.on{opacity:1}
+#help{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(3,6,12,.7);z-index:7}
+#help.on{display:flex}
+#help div{background:#101C2D;border:1px solid #34465D;border-radius:16px;padding:28px 34px;color:#e6edf5;font:16px/1.5 var(--font-main),"Segoe UI",system-ui,sans-serif;min-width:480px}
+#help h2{font-size:22px;margin-bottom:12px;color:#65D9B7}
+#help table{border-collapse:collapse}
+#help td{padding:4px 18px 4px 0;vertical-align:top}
+#help td:first-child{white-space:nowrap;color:#F6BD60;font-weight:700}
+
+/* editor preview (quiz.html?preview inside the generator) */
+body.preview #bar,body.preview #toast{display:none}
+body.preview .slide{transition:none}
+body.preview.idle,body.preview.idle *{cursor:auto!important}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-music" viewBox="0 0 64 64">
+    <path d="M22 13 56 5v10L22 23z"/>
+    <rect x="22" y="13" width="4.5" height="34"/>
+    <rect x="51.5" y="5" width="4.5" height="36"/>
+    <ellipse cx="16" cy="47" rx="10" ry="7.5" transform="rotate(-20 16 47)"/>
+    <ellipse cx="46" cy="41" rx="10" ry="7.5" transform="rotate(-20 46 41)"/>
+  </symbol>
+  <symbol id="i-film" viewBox="0 -4 64 64">
+    <rect x="8" y="23" width="48" height="33" rx="3"/>
+    <rect x="8" y="30" width="48" height="2" fill="#101C2D"/>
+    <path fill="#101C2D" d="M15 23h5l-4 7h-5zM27 23h5l-4 7h-5zM39 23h5l-4 7h-5zM51 23h5l-4 7h-5z"/>
+    <g transform="rotate(-18 9 21)">
+      <rect x="8" y="13" width="48" height="7" rx="1.5"/>
+      <path fill="#101C2D" d="M13 13h5l-4 7h-5zM25 13h5l-4 7h-5zM37 13h5l-4 7h-5zM49 13h5l-4 7h-5z"/>
+    </g>
+    <circle cx="10" cy="21.5" r="2.6"/>
+  </symbol>
+</svg>
+
+<div id="stage"></div>
+
+<nav id="bar" aria-label="Управление">
+  <button data-act="prev" title="Предишен слайд (←)" aria-label="Предишен слайд"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+  <label id="count" title="Отиди на слайд: въведете номер и натиснете Enter"><input id="goto" type="text" inputmode="numeric" maxlength="3" autocomplete="off" spellcheck="false" aria-label="Номер на слайд"><span id="total"></span></label>
+  <button data-act="next" title="Следващ слайд (→)" aria-label="Следващ слайд"><svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6"/></svg></button>
+  <span class="sep"></span>
+  <button data-act="timer" title="Таймер старт / пауза (Интервал)"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>Таймер</button>
+  <button data-act="reset" title="Нулирай таймера (R)" aria-label="Нулирай таймера"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+  <span class="sep"></span>
+  <button data-act="full" title="Цял екран (F)" aria-label="Цял екран"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <a href="quiz_scoreboard.html" target="_blank" title="Таблото за резултати в нов раздел">Табло</a>
+  <button data-act="help" title="Клавиши (H)" aria-label="Помощ">?</button>
+</nav>
+<div id="toast" role="status"></div>
+<div id="help"><div>
+  <h2>Управление</h2>
+  <table>
+    <tr><td>→ ↓ PageDown Enter</td><td>следващ слайд</td></tr>
+    <tr><td>← ↑ PageUp</td><td>предишен слайд</td></tr>
+    <tr><td>Интервал</td><td>старт / пауза на таймера (заедно с клипа при аудио и видео въпросите)</td></tr>
+    <tr><td>R</td><td>нулиране на таймера (и връщане на клипа в началото)</td></tr>
+    <tr><td>клик по лентата</td><td>премества таймера (и клипа) до това място; може и с плъзгане</td></tr>
+    <tr><td>F</td><td>цял екран</td></tr>
+    <tr><td>M</td><td>звук при изтичане на времето – вкл. / изкл.</td></tr>
+    <tr><td>номер + Enter</td><td>отиди на слайд (или въведете номера в полето долу)</td></tr>
+    <tr><td>Home / End</td><td>първи / последен слайд</td></tr>
+    <tr><td>H или ?</td><td>тази помощ (Esc затваря)</td></tr>
+  </table>
+</div></div>
+
+<script id="quiz-data" type="application/json">/*QUIZ_DATA*/</script>
+<!-- single-file quiz: the clips and pictures themselves (base64), one block each, named by their assets/ path -->
+<!--QUIZ_ASSETS-->
+<script>
+'use strict';
+/* ======================================================================================
+   Quiz player. The quiz content is the JSON above (written by the quiz generator); the
+   slide sequence is derived from it by buildSlides(), so every round always gets its
+   start slide, questions, end slide and answers slide.
+   quiz.html?preview is the generator's live preview: it gets the data by postMessage.
+   A single-file quiz carries its clips and pictures in #quiz-assets; they become blob: URLs at start.
+   ====================================================================================== */
+
+/* ---------- text helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Text for a slide: "\n" starts a new paragraph; a number stays on the same line as its unit
+// ("1895 г.", "89 кг"); hyphenated words ("най-късно") never break at the hyphen.
+const txt = s => {
+  const parts = String(s ?? '').split('\n').map(p => esc(p)
+    .replace(/(\d) (?=г\.|кг|км|сек\.|т\.|минути|клавиша)/g, '$1\u00a0')
+    .replace(/\S+-\S+/g, w => `<span class="nw">${w}</span>`));
+  // One element per paragraph: inside a flex text box a bare <span class="nw"> would become
+  // its own flex item (its own line), so each paragraph is wrapped as a whole.
+  return parts.length > 1 ? parts.map(p => `<p>${p}</p>`).join('') : `<span>${parts[0]}</span>`;
+};
+const pos = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+const T = (cls, x, y, w, h, html, style = '') => `<div class="a tb ${cls}" style="${pos(x, y, w, h)};${style}">${html}</div>`;
+const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const icon = (id, x, y, size) => `<svg class="a icon" style="${pos(x, y, size, size)}"><use href="#${id}"/></svg>`;
+const timerHTML = t => `<div class="a timer" data-state="idle" title="Интервал – старт / пауза">
+  <svg viewBox="0 0 52 52"><circle class="trk" cx="26" cy="26" r="21"/><circle class="prg" cx="26" cy="26" r="21" pathLength="100"/>
+  <path class="i-play" d="M21 17.5 34 26 21 34.5z"/><g class="i-pause"><rect x="19" y="18" width="5" height="16" rx="1"/><rect x="28" y="18" width="5" height="16" rx="1"/></g></svg>
+  <div class="digits">${fmt(t)}</div><div class="bar" title="Кликнете или плъзнете, за да преместите таймера"><span><i></i></span></div><div class="msg">Времето изтече!</div></div>`;
+
+/* ---------- structure: quiz data -> slides ---------- */
+const sum = a => a.reduce((x, y) => x + y, 0);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const val = v => (v === null || v === undefined || v === '') ? null : Number(v);   // empty override = use the default
+const ptsOf = (r, q) => val(q.points) ?? val(r.points) ?? 0;
+const clipLen = q => Math.max(0, (Number(q.end) || 0) - (Number(q.start) || 0));
+// Audio/video: the timer runs for the clip plus the round's extra seconds (20 s clip + 10 s = 30 s).
+const timeOf = (r, q) => val(q.time) ?? (r.type === 'media' ? Math.ceil(clipLen(q) + (val(r.extra) ?? 10)) : val(r.time) ?? 30);
+const fmtTime = t => t >= 120 && t % 60 === 0 ? `${t / 60} минути` : `${t} сек.`;
+const metaOf = (p, t) => `${p} т.  •  ${fmtTime(t)}`;
+const LETTERS = 'АБВГ';
+const answerOf = (r, q) =>
+  r.type === 'tf' ? (q.answer === true ? 'Вярно' : q.answer === false ? 'Грешно' : '')
+  : r.type === 'choice' ? (q.correct >= 0 && q.correct <= 3 ? `${LETTERS[q.correct]}) ${q.options?.[q.correct] ?? ''}${q.note ? ' ' + q.note : ''}` : '')
+  : q.answer ?? '';
+
+function buildSlides(Q) {
+  const S = [], main = Q.accent || '#65D9B7';
+  const rounds = Q.rounds || [];
+  const fin = Q.final && Q.final.enabled ? Q.final : null;
+  const tb = Q.tiebreak && Q.tiebreak.enabled ? Q.tiebreak : null;
+
+  // Title stats are counted, never typed: rounds (the final counts), main questions, points.
+  const totals = rounds.map(r => ({n:r.questions.length, p:sum(r.questions.map(q => ptsOf(r, q)))}));
+  if (fin) totals.push({n:1, p:val(fin.points) ?? 0});
+  const stats = `${plural(totals.length, 'кръг', 'кръга')}  /  ` +
+    `${plural(sum(totals.map(t => t.n)), 'основен въпрос', 'основни въпроса')}  /  ` +
+    `${plural(sum(totals.map(t => t.p)), 'точка', 'точки')}`;
+  const introSub = (n, ps) => {
+    const head = plural(n, 'въпрос', 'въпроса');
+    if (!ps.length) return head;
+    return ps.every(p => p === ps[0]) ? `${head}  •  ${ps[0]} т. за верен отговор` : `${head}  •  общо ${sum(ps)} т.`;
+  };
+
+  S.push({type:'title', key:'title', accent:main, brand:false, title:Q.brand, tagline:Q.tagline || [], stats});
+  if ((Q.rules || []).length) S.push({type:'list', key:'rules', accent:main, title:Q.rulesTitle, items:Q.rules});
+  if ((Q.jokers || []).length) S.push({type:'list', key:'jokers', accent:main, title:Q.jokersTitle, items:Q.jokers});
+
+  rounds.forEach((r, i) => {
+    const n = i + 1, a = r.accent || main, k = `r${i}`;
+    S.push({type:'intro', key:`${k}-intro`, accent:a, crumb:`КРЪГ ${n}`, num:n, name:r.name,
+      sub:introSub(r.questions.length, r.questions.map(q => ptsOf(r, q)))});
+    r.questions.forEach((q, j) => {
+      const time = timeOf(r, q);
+      const s = {type:r.type, key:`${k}-q${j}`, accent:a, crumb:`КРЪГ ${n}  /  ВЪПРОС ${j + 1}`, head:r.name,
+        time, meta:metaOf(ptsOf(r, q), time)};
+      if (r.type === 'tf' || r.type === 'open') s.text = q.text;
+      else if (r.type === 'choice') Object.assign(s, {text:q.text, options:q.options || ['', '', '', '']});
+      else if (r.type === 'images') Object.assign(s, {title:q.title, imgs:q.imgs || []});
+      else if (r.type === 'media') Object.assign(s, {kind:q.kind === 'video' ? 'video' : 'audio', src:q.src, head:q.head || r.name,
+        prompt:q.prompt, sub:q.sub, from:q.from, to:q.to});
+      S.push(s);
+    });
+    S.push({type:'end', key:`${k}-end`, accent:a, crumb:`КРЪГ ${n}  /  КРАЙ`, head:`Край на кръг ${n}`, name:r.name, text:Q.endText});
+    S.push({type:'answers', key:`${k}-answers`, accent:a, crumb:`КРЪГ ${n}  /  ОТГОВОРИ`, head:r.name,
+      items:r.questions.map(q => answerOf(r, q))});
+  });
+
+  // The final is a single question: its answer follows straight away (no sheets to collect).
+  if (fin) {
+    const n = rounds.length + 1, a = fin.accent || main, p = val(fin.points) ?? 0, t = val(fin.time) ?? 180;
+    S.push({type:'intro', key:'final-intro', accent:a, crumb:`КРЪГ ${n}`, num:n, name:fin.name, sub:introSub(1, [p])});
+    S.push({type:'final', key:'final-q', accent:a, crumb:'ФИНАЛ', head:fin.head,
+      text:[fin.text, fin.question].filter(Boolean).join('\n'), time:t, meta:metaOf(p, t)});
+    S.push({type:'answer1', key:'final-answer', accent:a, crumb:'ФИНАЛ  /  ОТГОВОР', head:fin.head,
+      q:fin.question || fin.text, answer:fin.answer});
+  }
+
+  // Tie-breaks award no points: the closest numeric answer wins.
+  if (tb && (tb.questions || []).length) {
+    const a = tb.accent || '#F6BD60', t = val(tb.time) ?? 30;
+    S.push({type:'bonusIntro', key:'tb-intro', accent:a, crumb:'РЕЗЕРВНИ ВЪПРОСИ', title:tb.title, sub:tb.sub});
+    tb.questions.forEach((q, j) => {
+      const n = j + 1;
+      S.push({type:'bonus', key:`tb-q${j}`, accent:a, crumb:`БОНУС ${n}`, head:`Бонус въпрос ${n}`, text:q.text,
+        time:t, meta:tb.meta ? `${tb.meta}  •  ${fmtTime(t)}` : fmtTime(t)});
+      S.push({type:'answer1', key:`tb-a${j}`, accent:a, crumb:`БОНУС ${n}  /  ОТГОВОР`, head:`Бонус въпрос ${n}`, q:q.text, answer:q.answer});
+    });
+  }
+
+  S.push({type:'thanks', key:'thanks', accent:main, text:Q.thanksText, sub:Q.thanksSub});
+  return S;
+}
+
+/* ---------- rendering ---------- */
+const RENDER = {
+  title: s =>
+    // no "fit" here: the glyphs of a 117px title always spill a few px past the box, which would shrink it
+    T('b acc', 72, 110, 1133, 125, txt(s.title), 'font-size:117px;line-height:1') +
+    (s.tagline[0] ? T('b ink fit', 77, 259, 1114, 144, txt(s.tagline[0]), 'font-size:57px') : '') +
+    (s.tagline[1] ? T('b ink fit', 77, 414, 1114, 73, txt(s.tagline[1]), 'font-size:57px') : '') +
+    T('muted pre', 77, 499, 1123, 67, txt(s.stats), 'font-size:32px'),
+  list: s =>
+    T('b ink', 72, 101, 1152, 96, txt(s.title), 'font-size:60px') +
+    `<ul class="a list fit" style="${pos(86, 210, 1123, 440)};font-size:37.3px">${s.items.map(i => `<li>${txt(i)}</li>`).join('')}</ul>`,
+  intro: s =>
+    T('b acc', 77, 138, 490, 165, String(s.num).padStart(2, '0'), 'font-size:133px;line-height:1') +
+    T('b ink fit', 77, 317, 1133, 125, txt(s.name), 'font-size:64px') +
+    T('muted pre', 82, 521, 1104, 43, txt(s.sub), 'font-size:32px'),
+  tf: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink c fit', 82, 154, 1118, 322, txt(s.text), 'font-size:53.3px') +
+    ['ВЯРНО', 'ГРЕШНО'].map((label, k) =>
+      `<div class="a tb c b acc card" style="${pos(k ? 662 : 197, 499, 418, 91)};font-size:33.3px">${label}</div>`).join(''),
+  choice: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink fit', 77, 140, 1167, 170, txt(s.text), 'font-size:44px') +
+    s.options.map((o, k) => {
+      const [x, y] = [[82, 322], [658, 322], [82, 446], [658, 446]][k];
+      return `<div class="a card" style="${pos(x, y, 542, 101)}">` +
+        T('b acc', 17, 9, 62, 82, LETTERS[k] + ')', 'font-size:32px') +
+        T('ink fit', 86, 6, 440, 89, txt(o), 'font-size:29.3px') + '</div>';
+    }).join(''),
+  open: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink c fit', 82, 150, 1118, 440, txt(s.text), 'font-size:53.3px'),
+  images: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink fit', 73, 130, 1152, 52, txt(s.title), 'font-size:40px') +
+    `<div class="a pair" style="${pos(62, 196, 1156, 394)}">` +
+    [0, 1].map(k => s.imgs[k] ? `<img src="${esc(s.imgs[k])}" alt="">` : '<div class="ph">Няма изображение</div>').join('') + '</div>',
+  media: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    icon(s.kind === 'video' ? 'i-film' : 'i-music', 565, 150, 150) +
+    (!s.src ? '' : s.kind === 'video'
+      ? `<video class="a vid" src="${esc(s.src)}" preload="auto" playsinline style="${pos(285, 136, 711, 400)}"></video>`
+      : `<audio src="${esc(s.src)}" preload="auto"></audio><div class="a clip"><i></i></div>`) +
+    T('b ink c fit prompt', 82, 353, 1118, 72, txt(s.prompt), 'font-size:56px') +
+    (s.sub ? T('muted c fit', 86, 435, 1104, 50, txt(s.sub), 'font-size:29.3px') : ''),
+  answers: s => {
+    // Short answers go in two columns. The list starts large and fitAll shrinks it to fit its box.
+    const cols = s.items.every(i => String(i ?? '').length <= 28);
+    return `<div class="a tb head fit">${txt(s.head)}</div>` +
+      T('b ink', 77, 146, 600, 64, 'Отговори', 'font-size:48px') +
+      T('fit fit-lo', 80, 228, 1130, 420, `<ol class="ans${cols ? ' cols' : ''}">` +
+        s.items.map((t, i) => `<li><b>${i + 1}.</b><span>${txt(t)}</span></li>`).join('') + '</ol>',
+        `font-size:${cols ? 44 : 38}px`);
+  },
+  answer1: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink', 77, 146, 600, 64, 'Отговор', 'font-size:48px') +
+    T('muted c fit', 82, 250, 1118, 110, txt(s.q), 'font-size:37.3px') +
+    T('b acc c fit fit-lo', 82, 370, 1118, 170, txt(s.answer), 'font-size:96px'),
+  final: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('c b blackbox', 82, 206, 240, 240, '?') +
+    T('b ink fit', 350, 134, 850, 396, txt(s.text), 'font-size:38.7px'),
+  end: s =>
+    T('b acc fit', 77, 150, 1133, 120, txt(s.head), 'font-size:88px;line-height:1.1') +
+    T('b ink fit', 77, 290, 1133, 100, txt(s.name), 'font-size:52px') +
+    T('muted', 82, 500, 1104, 50, txt(s.text), 'font-size:32px'),
+  thanks: s =>
+    T('b acc fit', 72, 150, 1133, 270, esc(s.text).replace(/\n/g, '<br>'), 'font-size:112px;line-height:1.05') +
+    T('muted pre', 77, 470, 1123, 50, txt(s.sub), 'font-size:32px'),
+  bonusIntro: s =>
+    T('b ink fit', 77, 181, 1123, 165, txt(s.title), 'font-size:66.7px') +
+    T('muted', 82, 403, 1104, 86, txt(s.sub), 'font-size:37.3px'),
+  bonus: s =>
+    `<div class="a tb head fit">${txt(s.head)}</div>` +
+    T('b ink c fit', 86, 250, 1104, 180, txt(s.text), 'font-size:53.3px'),
+};
+
+/* ---------- the player ---------- */
+const stage = $('#stage');
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+
+function start(Q, previewKey) {
+  const S = buildSlides(Q);
+  document.title = Q.name || 'Куиз';
+
+  stage.innerHTML = S.map((s, i) => {
+    const chrome = '<div class="a topbar"></div>' +
+      (s.brand === false ? '' : `<div class="a tb brand pre">${txt(Q.brand)}</div>`) +
+      (s.crumb ? `<div class="a tb crumb pre">${txt(s.crumb)}</div>` : '') +
+      `<div class="a rule"></div><div class="a tb foot pre">${txt(Q.footer)}</div>` +
+      `<div class="a tb num">${String(i + 1).padStart(2, '0')}</div>`;
+    const cls = `slide ${s.type}${s.kind ? ' ' + s.kind : ''}`;
+    return `<section class="${cls}" style="--accent:${esc(s.accent)}" aria-label="Слайд ${i + 1}">${chrome}` +
+      RENDER[s.type](s) + (s.meta ? `<div class="a tb meta pre">${txt(s.meta)}</div>` : '') +
+      (s.time ? timerHTML(s.time) : '') + '</section>';
+  }).join('');
+  const slides = [...stage.children];
+  const N = slides.length;
+
+  // Shrink text that would overflow its box (long questions, long answers).
+  function fitAll() {
+    for (const el of stage.querySelectorAll('.fit')) {
+      let fs = parseFloat(getComputedStyle(el).fontSize);
+      const min = fs * (el.classList.contains('fit-lo') ? 0.3 : 0.55); // fit-lo: long lists may shrink more
+      while ((el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) && fs > min) {
+        fs -= 1;
+        el.style.fontSize = fs + 'px';
+      }
+    }
+  }
+
+  // Image pairs: give both pictures the same height, as large as the box allows.
+  function layoutPair(p) {
+    const imgs = [...p.querySelectorAll('img')];
+    if (imgs.length < 2 || !imgs.every(im => im.complete && im.naturalWidth)) return;
+    const gap = parseFloat(getComputedStyle(p).columnGap) || 0;
+    const ratios = imgs.map(im => im.naturalWidth / im.naturalHeight);
+    const h = Math.min(p.clientHeight, (p.clientWidth - gap * (imgs.length - 1)) / ratios.reduce((a, b) => a + b));
+    imgs.forEach((im, k) => Object.assign(im.style, {maxWidth:'none', height:h + 'px', width:h * ratios[k] + 'px'}));
+  }
+  for (const p of stage.querySelectorAll('.pair')) {
+    for (const im of p.querySelectorAll('img')) im.addEventListener('load', () => layoutPair(p));
+    layoutPair(p);
+  }
+
+  function scaleStage() {
+    const k = Math.min(innerWidth / 1280, innerHeight / 720);
+    stage.style.transform = `translate(-50%,-50%) scale(${k})`;
+  }
+  addEventListener('resize', scaleStage);
+  scaleStage();
+
+  /* ---------- toast & sound ---------- */
+  let toastT;
+  function toast(msg, ms = 1800) {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => t.classList.remove('on'), ms);
+  }
+
+  let actx = null, soundOn = true;
+  function audioCtx() {
+    if (!actx) { try { actx = new AudioContext(); } catch (e) { return null; } }
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function beep() {
+    const ctx = soundOn && audioCtx();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.02;
+    [[0, 0.16, 880], [0.22, 0.16, 880], [0.44, 0.55, 660]].forEach(([at, len, f]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0 + at);
+      g.gain.linearRampToValueAtTime(0.3, t0 + at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + at + len);
+      o.connect(g).connect(ctx.destination);
+      o.start(t0 + at);
+      o.stop(t0 + at + len + 0.05);
+    });
+  }
+
+  /* ---------- timer (one at a time, bound to the current slide) ---------- */
+  const timer = {slide:null, el:null, dur:0, elapsed:0, t0:0, state:'idle', media:null, from:0, to:0, raf:0, token:0};
+  const clipLength = () => { const m = timer.media; return timer.to ? timer.to - timer.from : (m && m.duration) || 0; };
+
+  function bindTimer() {
+    const el = slides[cur];
+    // from/to: in the editor preview the clip is the uncut file, so it plays only its from..to part.
+    Object.assign(timer, {slide:el, el:el.querySelector('.timer'), dur:S[cur].time || 0, media:el.querySelector('audio,video'),
+      from:S[cur].from || 0, to:S[cur].to || 0});
+    resetTimer();
+  }
+
+  function paintTimer() {
+    if (!timer.el) return;
+    const rem = Math.max(0, timer.dur - timer.elapsed), p = rem / timer.dur;
+    timer.el.dataset.state = timer.state;
+    timer.el.querySelector('.prg').style.strokeDashoffset = 100 * (1 - p);
+    timer.el.querySelector('.bar i').style.transform = `scaleX(${p})`;
+    timer.el.querySelector('.digits').textContent = fmt(Math.ceil(rem - 1e-6));
+    timer.el.classList.toggle('warn', timer.state !== 'idle' && rem <= 5);
+    const clip = timer.slide.querySelector('.clip i'), m = timer.media;
+    const len = clipLength();
+    if (clip && m) clip.style.transform = `scaleX(${len ? Math.min(1, Math.max(0, m.currentTime - timer.from) / len) : 0})`;
+  }
+
+  function tick() {
+    if (timer.state !== 'running') return; // a leftover frame must never move a stopped timer
+    timer.elapsed = (performance.now() - timer.t0) / 1000;
+    if (timer.elapsed >= timer.dur) {
+      timer.elapsed = timer.dur;
+      timer.state = 'done';
+      if (timer.media) timer.media.pause();
+      paintTimer();
+      beep();
+      return;
+    }
+    if (timer.to && timer.media && !timer.media.paused && timer.media.currentTime >= timer.to) timer.media.pause();
+    paintTimer();
+    timer.raf = requestAnimationFrame(tick);
+  }
+
+  async function startTimer() {
+    const token = timer.token, m = timer.media;
+    audioCtx(); // unlock sound while we have a user gesture
+    timer.state = 'starting';
+    paintTimer();
+    if (m && !m.ended && !(timer.to && m.currentTime >= timer.to)) {
+      timer.slide.classList.add('started');
+      try { await m.play(); } catch (e) { toast('Клипът не може да се пусне: ' + e.message, 4000); }
+      if (token !== timer.token) return; // slide changed or reset while waiting
+    }
+    timer.t0 = performance.now() - timer.elapsed * 1000;
+    timer.state = 'running';
+    tick();
+  }
+
+  function pauseTimer() {
+    cancelAnimationFrame(timer.raf);
+    timer.elapsed = (performance.now() - timer.t0) / 1000;
+    timer.state = 'paused';
+    if (timer.media) timer.media.pause();
+    paintTimer();
+  }
+
+  function toggleTimer() {
+    if (!timer.el) return;
+    if (timer.state === 'idle' || timer.state === 'paused') startTimer();
+    else if (timer.state === 'running') pauseTimer();
+  }
+
+  // Click or drag on the timer's bar. The fill shows the time left, so the fill now ends where you
+  // clicked: right = more time, left = less. On audio/video slides the clip jumps to the same moment.
+  // A running timer keeps running; a stopped one stays paused at the new place (Space continues).
+  function seekTimer(frac) {
+    if (!timer.el || timer.state === 'starting') return;
+    const elapsed = Math.min(timer.dur, Math.max(0, (1 - frac) * timer.dur));
+    const running = timer.state === 'running', m = timer.media;
+    timer.elapsed = elapsed;
+    if (running) timer.t0 = performance.now() - elapsed * 1000;
+    else if (elapsed >= timer.dur) timer.state = 'done';
+    else if (elapsed > 0 || timer.state !== 'idle') timer.state = 'paused';
+    if (m) {
+      const len = clipLength();
+      try { m.currentTime = timer.from + Math.min(elapsed, len); } catch (e) {}
+      if (running) {
+        if (elapsed < len) {
+          timer.slide.classList.add('started');
+          if (m.paused) m.play().catch(() => {});
+        } else m.pause();
+      }
+    }
+    paintTimer();
+  }
+
+  function resetTimer() {
+    timer.token++;
+    cancelAnimationFrame(timer.raf);
+    timer.elapsed = 0;
+    timer.state = 'idle';
+    const m = timer.media;
+    if (m) { m.pause(); try { m.currentTime = timer.from; } catch (e) {} }
+    timer.slide.classList.remove('started', 'playing');
+    paintTimer();
+  }
+
+  for (const m of stage.querySelectorAll('audio,video')) {
+    const sl = m.closest('.slide');
+    m.addEventListener('play', () => sl.classList.add('playing'));
+    m.addEventListener('pause', () => sl.classList.remove('playing'));
+    m.addEventListener('ended', () => { sl.classList.remove('playing'); paintTimer(); });
+  }
+
+  /* ---------- navigation ---------- */
+  let cur = previewKey != null
+    ? Math.max(0, S.findIndex(s => s.key === previewKey))
+    : Math.min(N, Math.max(1, parseInt(location.hash.slice(1)) || 1)) - 1;
+
+  const gotoEl = $('#goto');
+  $('#total').textContent = `/ ${N}`;
+
+  function show() {
+    slides[cur].classList.add('active');
+    gotoEl.value = cur + 1;
+    if (PREVIEW) parent.postMessage({type:'quiz-preview-pos', index:cur, total:N, key:S[cur].key}, location.origin);
+    else history.replaceState(null, '', '#' + (cur + 1));
+    bindTimer();
+  }
+
+  function go(i) {
+    i = Math.max(0, Math.min(N - 1, i));
+    if (i === cur) return;
+    resetTimer();
+    slides[cur].classList.remove('active');
+    cur = i;
+    show();
+  }
+
+  async function toggleFull() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    } catch (e) { toast('Натиснете F11 за цял екран.', 3000); }
+  }
+
+  const helpEl = $('#help');
+  const toggleHelp = () => helpEl.classList.toggle('on');
+
+  const ACTIONS = {
+    prev: () => go(cur - 1), next: () => go(cur + 1), timer: toggleTimer, reset: resetTimer,
+    full: toggleFull, help: toggleHelp,
+  };
+  $('#bar').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    ACTIONS[b.dataset.act]();
+    b.blur(); // keep Space/Enter for the presentation
+  });
+  stage.addEventListener('click', e => {
+    if (e.target.closest('.bar')) return; // the bar seeks (below); the rest of the timer starts / pauses
+    if (e.target.closest('.timer')) toggleTimer();
+  });
+  const barFrac = (e, bar) => {
+    const r = bar.firstElementChild.getBoundingClientRect();
+    return (e.clientX - r.left) / r.width;
+  };
+  stage.addEventListener('pointerdown', e => {
+    const bar = e.target.closest('.bar');
+    if (!bar || e.button !== 0) return;
+    e.preventDefault();
+    bar.setPointerCapture(e.pointerId);
+    seekTimer(barFrac(e, bar));
+    const move = ev => seekTimer(barFrac(ev, bar));
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('lostpointercapture', () => bar.removeEventListener('pointermove', move), {once:true});
+  });
+  helpEl.addEventListener('click', toggleHelp);
+
+  // Slide-number box in the control bar: type a number, Enter goes there, Esc cancels.
+  gotoEl.addEventListener('focus', () => { gotoEl.select(); wake(); });
+  gotoEl.addEventListener('blur', () => { gotoEl.value = cur + 1; wake(); });
+  gotoEl.addEventListener('input', () => { gotoEl.value = gotoEl.value.replace(/\D/g, ''); });
+  gotoEl.addEventListener('keydown', e => {
+    e.stopPropagation(); // typing here must not trigger the slide shortcuts
+    wake();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const n = parseInt(gotoEl.value, 10);
+      if (n >= 1 && n <= N) { gotoEl.blur(); go(n - 1); }
+      else { toast(`Въведете номер от 1 до ${N}`); gotoEl.select(); }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      gotoEl.blur();
+    }
+  });
+
+  let jump = '', jumpT;
+  document.addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const code = e.code, digit = /^(?:Digit|Numpad)(\d)$/.exec(code);
+    if (helpEl.classList.contains('on')) {
+      if (code === 'Escape' || code === 'KeyH' || e.key === '?') { toggleHelp(); e.preventDefault(); }
+      return;
+    }
+    if (digit) {
+      jump = (jump + digit[1]).slice(-3);
+      toast('Слайд: ' + jump + '  (Enter)', 2500);
+      clearTimeout(jumpT);
+      jumpT = setTimeout(() => { jump = ''; }, 2500);
+    } else if ((code === 'Enter' || code === 'NumpadEnter') && jump) {
+      go(parseInt(jump) - 1);
+      jump = '';
+      $('#toast').classList.remove('on');
+    } else if (['ArrowRight', 'ArrowDown', 'PageDown', 'Enter', 'NumpadEnter'].includes(code)) go(cur + 1);
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(code)) go(cur - 1);
+    else if (code === 'Home') go(0);
+    else if (code === 'End') go(N - 1);
+    else if (code === 'Space') { if (!e.repeat) toggleTimer(); }
+    else if (code === 'KeyR') resetTimer();
+    else if (code === 'KeyF') { if (!e.repeat) toggleFull(); }
+    else if (code === 'KeyM') { soundOn = !soundOn; toast(soundOn ? 'Звук при край на времето: вкл.' : 'Звук при край на времето: изкл.'); }
+    else if (code === 'KeyH' || e.key === '?') toggleHelp();
+    else if (code === 'Escape') { jump = ''; return; }
+    else return;
+    e.preventDefault();
+  });
+
+  if (!PREVIEW) addEventListener('hashchange', () => {
+    const n = parseInt(location.hash.slice(1));
+    if (n) go(n - 1);
+  });
+
+  // Hide the control bar and cursor when the mouse is idle.
+  let idleT;
+  function wake() {
+    document.body.classList.remove('idle');
+    clearTimeout(idleT);
+    idleT = setTimeout(() => {
+      if (!$('#bar').matches(':hover') && document.activeElement !== gotoEl) document.body.classList.add('idle');
+    }, 2500);
+  }
+  addEventListener('mousemove', wake);
+  wake();
+
+  show();
+  // Fit text only once the slide font is loaded, since the fit depends on its widths.
+  const fam = getComputedStyle(document.documentElement).getPropertyValue('--font-main').trim() || 'sans-serif';
+  Promise.all(['400', '700'].map(w => document.fonts.load(`${w} 40px ${fam}`, 'Аа')))
+    .catch(() => {}).then(() => document.fonts.ready).then(fitAll);
+
+  // Handle for tests and for the editor preview.
+  return window.QUIZ_API = {S, slides, N, go, timer, seekTimer, startTimer, pauseTimer, resetTimer, tick,
+    get cur() { return cur; }};
+}
+
+// The quiz font from the generator's preview (the uploaded font files, as blob: URLs).
+function previewFonts(fonts) {
+  if (!fonts || !fonts.length) return Promise.resolve();
+  return Promise.all(fonts.map(f => new FontFace('QuizFont', `url(${f.url})`, {weight:String(f.weight)}).load()
+    .then(face => document.fonts.add(face)).catch(() => {})))
+    .then(() => document.documentElement.style.setProperty('--font-main', '"QuizFont"'));
+}
+
+// Single-file quiz: turn the embedded base64 blocks into blob: URLs (cheap to seek in) and point the quiz at them.
+function embeddedAssets(Q) {
+  const blocks = document.querySelectorAll('script[data-asset]');
+  if (!blocks.length) return;
+  const decode = (b64, type) => {
+    if (Uint8Array.fromBase64) return new Blob([Uint8Array.fromBase64(b64)], {type});
+    const parts = [], CH = 1 << 20; // in pieces: one atob of a 50 MB clip would need a lot of memory
+    for (let i = 0; i < b64.length; i += CH) {
+      const bin = atob(b64.slice(i, i + CH)), a = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) a[k] = bin.charCodeAt(k);
+      parts.push(a);
+    }
+    return new Blob(parts, {type});
+  };
+  const urls = {};
+  for (const el of blocks) {
+    try { urls[el.dataset.asset] = URL.createObjectURL(decode(el.textContent.trim(), el.dataset.type || '')); }
+    catch (e) { console.error('Файлът ' + el.dataset.asset + ' не може да се зареди.', e); }
+    el.remove(); // the text can be tens of MB: let it go
+  }
+  for (const r of Q.rounds || []) for (const q of r.questions || []) {
+    if (q.src) q.src = urls[q.src] || q.src;
+    if (q.imgs) q.imgs = q.imgs.map(x => urls[x] || x);
+  }
+}
+
+if (PREVIEW) {
+  document.body.classList.add('preview');
+  let api = null, starting = false;
+  addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.type === 'quiz-preview' && !api && !starting) {
+      starting = true;
+      previewFonts(e.data.fonts).then(() => { api = start(e.data.quiz, e.data.key); });
+    }
+    else if (e.data.type === 'quiz-go' && api) api.go(api.cur + e.data.delta);
+    else if (e.data.type === 'quiz-show' && api) {
+      const i = api.S.findIndex(s => s.key === e.data.key);
+      if (i >= 0) api.go(i);
+    }
+  });
+  parent.postMessage({type:'quiz-preview-ready'}, location.origin);
+} else {
+  const Q = JSON.parse($('#quiz-data').textContent);
+  try { embeddedAssets(Q); } catch (e) { console.error(e); }
+  start(Q, null);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Генератор на куизове</title>
+<meta name="description" content="Създайте отборен куиз с кръгове, въпроси, картинки, аудио и видео. Работи в браузъра – нищо не се инсталира и файловете остават на вашия компютър.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230E1828'/%3E%3Cpath d='M11 12a5 5 0 1 1 7 4.6c-1.3.6-2 1.4-2 2.9V21' stroke='%2365D9B7' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='26' r='2' fill='%2365D9B7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app/editor.css">
+<link rel="modulepreload" href="app/editor.js">
+</head>
+<body>
+<header id="top">
+  <a class="logo" href="#">Генератор на куизове</a>
+  <nav id="crumbs"></nav>
+  <div class="grow"></div>
+  <span id="save-status" aria-live="polite"></span>
+  <button id="build" class="primary" hidden>Генерирай куиза</button>
+</header>
+<div id="twice" class="warn-strip" hidden>Този куиз е отворен и в друг раздел на браузъра. Работете само в единия, иначе промените в другия ще се загубят.</div>
+<div id="build-bar" hidden></div>
+
+<!-- start screen: projects -->
+<main id="home" hidden>
+  <section class="home-col">
+    <h1>Вашите куизове</h1>
+    <div id="project-list"></div>
+    <div id="space"></div>
+  </section>
+  <section class="home-col">
+    <h2>Нов куиз</h2>
+    <form id="new-form" class="card">
+      <label class="field"><span class="lbl">Име на куиза</span>
+        <input id="new-name" type="text" placeholder="напр. Куиз за 10 клас" maxlength="80" required></label>
+      <button class="primary" type="submit">Създай</button>
+    </form>
+    <label class="card import" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">
+      <input type="file" id="import" accept=".zip,application/zip" hidden>
+      <b id="import-label">Отвори проект от файл (.zip)</b>
+      <small>Проект, запазен с „Запази като файл“ – например на друг компютър.</small>
+    </label>
+    <div id="env-warn"></div>
+    <div class="card help">
+      <h3>Как работи</h3>
+      <ol>
+        <li>Добавете кръгове. Всеки кръг е от един вид: „Вярно или грешно“, „Избор от 4 отговора“, „Свободен отговор“, „Две изображения“ или „Аудио и видео“.</li>
+        <li>Попълнете въпросите. При аудио и видео добавете файла и изберете откъса – от коя до коя секунда.</li>
+        <li>Натиснете „Генерирай куиза“. Откъсите се изрязват, силата на звука се изравнява и получавате готов куиз и табло за резултати – файлове, които се отварят с двоен клик, и без интернет.</li>
+      </ol>
+      <p>Началните слайдове, слайдовете „Край на кръга“ и „Отговори“ се добавят автоматично, за да е структурата винаги правилна.</p>
+    </div>
+    <div class="card help">
+      <h3>Къде се пазят куизовете</h3>
+      <p>Само на този компютър, в този браузър – файловете ви не се качват никъде. На друг компютър или в друг браузър проектите не се виждат: пренесете ги с „Запази като файл“ и „Отвори проект от файл“. Изчистването на данните на браузъра изтрива и проектите, затова пазете копие на важните.</p>
+    </div>
+  </section>
+  <footer class="about">Аудиото и видеото се обработват с <a href="vendor/ffmpeg/README.txt" target="_blank">FFmpeg (ffmpeg.wasm)</a> – свободен софтуер под лиценз GPL.</footer>
+</main>
+
+<!-- editor -->
+<main id="editor" hidden>
+  <aside id="tree" aria-label="Структура на куиза"></aside>
+  <section id="form" aria-label="Съдържание"></section>
+  <aside id="side">
+    <div class="pv-head">
+      <strong>Преглед</strong>
+      <span id="pv-pos"></span>
+      <div class="grow"></div>
+      <button class="icon-btn" id="pv-prev" title="Предишен слайд">‹</button>
+      <button class="icon-btn" id="pv-next" title="Следващ слайд">›</button>
+    </div>
+    <div id="pv-box"></div>
+    <p class="hint">Така ще изглежда слайдът. Кликнете по прегледа и използвайте стрелките, за да разгледате останалите слайдове.</p>
+    <div id="problems"></div>
+  </aside>
+</main>
+
+<div id="old-browser" class="warn-box">Генераторът не може да се стартира в този браузър. Използвайте последната версия на Chrome, Edge, Firefox или Safari.</div>
+<div id="toast" role="status"></div>
+<script type="module" src="app/editor.js"></script>
+</body>
+</html>

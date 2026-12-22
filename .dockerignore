@@ -1,0 +1,6 @@
+# Only the website and the deploy files are sent to the image build. Everything else stays out,
+# above all the Aptos fonts and the example project with its songs and film clips (examples/).
+*
+!site/
+!deploy/
+deploy/.env

@@ -1,0 +1,38 @@
+# The quiz generator on the server. Traefik, which terminates TLS and routes by host name, runs in its
+# own stack and shares the external traefik_proxy network. This file, deploy.sh and .env (from
+# .env.example) sit together in one directory there; deploy.sh pins TAG in .env and starts the container.
+#
+# The runtime limits here (read-only root, no capabilities, memory) are the ones CI's smoke test uses
+# (.github/workflows/publish.yml), so an image that passed CI starts here too.
+name: quiz-builder
+
+networks:
+  traefik_proxy:
+    external: true
+
+services:
+  web:
+    # Before the first deploy the tag is unset: "not-deployed" keeps the file valid.
+    image: ${IMAGE:?set IMAGE in .env}:${TAG:-not-deployed}
+    container_name: quiz-builder
+    restart: unless-stopped
+    networks: [traefik_proxy]
+    read_only: true
+    # nginx's pid file and temporary files.
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    # Docker keeps at most 3 × 10 MB of logs.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.quiz-builder.rule=Host(`${SITE_HOST:?set SITE_HOST in .env}`)"
+      - "traefik.http.routers.quiz-builder.entrypoints=websecure"
+      - "traefik.http.routers.quiz-builder.tls=true"
+      - "traefik.http.routers.quiz-builder.tls.certresolver=cloudflare"
+      - "traefik.http.services.quiz-builder.loadbalancer.server.port=8080"

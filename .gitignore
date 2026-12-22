@@ -1,0 +1,7 @@
+# The 10-klas example: copyrighted songs and film clips, and the Aptos fonts (licensed with Office only).
+examples/
+# Project files and generated quizzes made while testing.
+*.zip
+# Server settings (deploy/.env.example is the template).
+.env
+.deploy.lock
