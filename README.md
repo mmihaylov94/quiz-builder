@@ -36,31 +36,81 @@
 
 ### Docker на собствен сървър (GitHub → GHCR → сървър)
 
-Както при другите сайтове: GitHub Actions прави образа, сървърът го изтегля.
+Както при glotsmith: GitHub Actions прави образа, а на сървъра всичко е в **`/opt/quiz-builder`** и се пуска с командата **`deploy-quiz-builder`**. Адресът е **https://quiz-builder.mihaylov.io**, зад Cloudflare и Traefik. Сайтът е **само с вход** (потребител и парола).
 
-1. **Всяко качване в `main`** пуска `.github/workflows/image.yml`. Той сглобява образа от `deploy/Dockerfile` и го пуска със същите ограничения като на сървъра (само за четене, без права, 64 MB памет). После проверява: сайтът отговаря, инструментът се праща компресиран и като `application/wasm`, има Content-Security-Policy, а в образа няма шрифтове, .zip, аудио или видео. Ако всичко мине, публикува образа като `ghcr.io/<собственик>/<хранилище>:<commit SHA>`. При pull request само проверява.
-2. **На сървъра, веднъж:**
-   - папка с `deploy/docker-compose.yml`, `deploy/deploy.sh` и `.env` (копие на `deploy/.env.example`): `IMAGE` = името на образа, `SITE_HOST` = домейнът;
-   - DNS запис за домейна към сървъра (Cloudflare);
-   - ако хранилището е частно – `docker login ghcr.io` (както за другите частни образи).
+1. **Всяко качване в `main`** пуска `.github/workflows/image.yml`. Той сглобява образа от `deploy/Dockerfile` и го пуска със същите ограничения като на сървъра (само за четене, без права, 64 MB памет). После проверява:
+   - без вход (или с грешен) контейнерът не тръгва, а без парола сайтът не дава нищо освен `/healthz`;
+   - с вход сайтът отговаря, инструментът се праща компресиран и като `application/wasm`, има Content-Security-Policy и `Cache-Control: private`;
+   - в образа няма други шрифтове освен Rubik, нито .zip, аудио или видео;
+   - командите за сървъра с истински `docker compose`, през връзките като в `/usr/local/bin`: `set-login`, пускане на най-новия образ, смяна на паролата, `status-quiz-builder` (`deploy/test-deploy.sh`).
 
-   Traefik трябва вече да работи с мрежата `traefik_proxy` и `certresolver=cloudflare`, както за другите сайтове.
-3. **Пускане на нова версия:** `./deploy.sh <commit SHA>` – SHA-то е в обобщението на workflow-а. Скриптът изтегля образа, пуска го, чака health check и ако новият контейнер не е здрав, връща предишния.
-   - `./deploy.sh --rollback` – връща предишната версия;
-   - `./deploy.sh status` – коя версия работи.
+   Ако всичко мине, публикува образа като `ghcr.io/mmihaylov94/quiz-builder:<commit SHA>` и като **`:main`** (най-новият; само ако commit-ът е още последният в `main`). Образът носи commit-а си в етикет. При pull request само проверява.
+2. **Cloudflare, веднъж** – виж [Cloudflare: quiz-builder.mihaylov.io](#cloudflare-quiz-buildermihaylovio).
+3. **На сървъра, веднъж:**
 
-Какво има в `deploy/`:
+   ```sh
+   sudo mkdir -p /opt/quiz-builder && sudo chown "$USER" /opt/quiz-builder && cd /opt/quiz-builder
+   base=https://raw.githubusercontent.com/mmihaylov94/quiz-builder/main/deploy
+   curl -fsSO "$base/docker-compose.yml" -fsSO "$base/deploy.sh"
+   curl -fsS "$base/.env.example" -o .env
+   chmod 755 deploy.sh && chmod 600 .env
+   for c in deploy rollback status; do sudo ln -sf /opt/quiz-builder/deploy.sh /usr/local/bin/$c-quiz-builder; done
+   ```
+
+   В `.env`: `IMAGE=ghcr.io/mmihaylov94/quiz-builder` и `SITE_HOST=quiz-builder.mihaylov.io`. После **`deploy-quiz-builder set-login`** (виж [Вход](#вход)) и **`deploy-quiz-builder`**. Образът е публичен, така че `docker login` не трябва. Traefik трябва вече да работи с мрежата `traefik_proxy`, входа `websecure` и `certresolver=cloudflare`, както за другите сайтове.
+
+   Командите в `/usr/local/bin` са връзки към `/opt/quiz-builder/deploy.sh`, затова се обновяват заедно с него. Когато `docker-compose.yml` или `deploy.sh` в `deploy/` се променят, изтеглете ги отново с първите три реда отгоре. Четвъртият би презаписал `.env`, затова него не.
+4. **Пускане на нова версия:** след като workflow-ът мине – **`deploy-quiz-builder`**. Скриптът намира най-новия commit по етикета на `:main`, изтегля образа му, записва commit-а в `.env` (`TAG`), пуска контейнера и чака health check. Ако новият контейнер не е здрав, връща предишния. Накрая проверява, че https://quiz-builder.mihaylov.io отговаря (отвън, през Cloudflare) и иска вход.
+   - `deploy-quiz-builder <commit SHA>` – точно определена версия;
+   - **`rollback-quiz-builder`** – връща предишната версия;
+   - **`status-quiz-builder`** – кой commit работи, кой е потребителят, състоянието на контейнера и дали сайтът отговаря.
+
+   Разлики от glotsmith: скриптът е в хранилището (`deploy/deploy.sh`) и CI го проверява, а не само на сървъра. Работещата версия е записана в `.env`, така че рестарт на сървъра или ръчно `docker compose up` не я сменят, а неуспешен deploy сам връща предишната. И сайтът е зад Traefik на сървъра на mihaylov.io, не зад Caddy.
+
+### Вход
+
+Браузърът показва свой прозорец за потребител и парола (HTTP basic auth). Той помни входа, докато браузърът е отворен, а паролата може да се запази в браузъра. Без вход не се дава нито един файл на сайта.
+
+- **`deploy-quiz-builder set-login`** пита за потребител и парола (поне 10 знака). Ако натиснете само Enter вместо парола, скриптът измисля случайна от 20 знака и я показва веднъж. Командата е и за смяна: ако сайтът работи, рестартира се с новия вход за секунди.
+- В `.env` се пази само **хешът** на паролата (SHA-512, `AUTH_PASSWORD_HASH`), в единични кавички, за да не пипа `docker compose` знаците `$` в него. Самата парола не се записва никъде на сървъра.
+- Без `AUTH_USER` и `AUTH_PASSWORD_HASH` контейнерът не тръгва (`deploy/basic-auth.sh`), така че сайтът никога не работи отворен.
+- Всички ползват един общ потребител. За да спрете достъпа на някого, сменете паролата.
+
+Входът пази само сайта. Готовите куизове са обикновени файлове и се отварят без него.
+
+### Cloudflare: quiz-builder.mihaylov.io
+
+Веднъж, в Cloudflare, за домейна **mihaylov.io**:
+
+1. **DNS → Records → Add record:**
+   - **Type:** `A`, **Name:** `quiz-builder`, **IPv4 address:** адресът на сървъра – същият като на записа `A` за `mihaylov.io`;
+   - **Proxy status:** *Proxied* (оранжевият облак), **TTL:** *Auto* → **Save**.
+
+   Става и `CNAME` с име `quiz-builder` и цел `mihaylov.io` (*Proxied*): тогава записът следва адреса на основния домейн, ако той се смени.
+2. **SSL/TLS → Overview:** режимът е **Full (strict)**, както за целия домейн. Безплатният сертификат на Cloudflare покрива `quiz-builder.mihaylov.io`. Traefik сам взима сертификат и за сървъра (`certresolver=cloudflare`) при първия deploy, обикновено до минута.
+3. **Нищо не се кешира и не се пренаписва.** Сървърът праща `Cache-Control: private, …, no-transform`, така че Cloudflare не пази файловете зад входа. Не добавяйте за този адрес Cache Rule „Cache Everything“. **Rocket Loader** (Speed → Optimization) трябва да е изключен: той пренаписва скриптовете и Content-Security-Policy ги спира.
+4. **Проверка** след първия deploy:
+   - https://quiz-builder.mihaylov.io → браузърът иска потребител и парола, после се отваря генераторът;
+   - `curl -sI https://quiz-builder.mihaylov.io` → `HTTP/2 401`;
+   - `curl -s https://quiz-builder.mihaylov.io/healthz` → `ok`.
+
+По желание, за вход с имейл вместо обща парола: Cloudflare Zero Trust → Access (безплатно до 50 души), пред същия адрес.
+
+### Какво има в `deploy/`
 
 - `Dockerfile` – nginx като обикновен потребител (`nginx-unprivileged`), порт 8080; файловете се компресират предварително (35 MB → 12 MB за инструмента).
-- `nginx.conf` – кеширане (инструментът 7 дни, останалото се проверява всеки път) и забрана страницата да се свързва с други сайтове (Content-Security-Policy). Така файловете на учителите не могат да изтекат никъде, дори по грешка.
-- `docker-compose.yml`, `deploy.sh`, `.env.example` – за сървъра.
-- `smoke-test.sh` – проверките на образа (`deploy/smoke-test.sh <образ>`; ги пуска CI).
+- `nginx.conf` – входът, кеширането (инструментът и шрифтът 7 дни, останалото се проверява всеки път, всичко `private`) и забраната страницата да се свързва с други сайтове (Content-Security-Policy). Така файловете на учителите не могат да изтекат никъде, дори по грешка.
+- `basic-auth.sh` – при старт записва входа от `.env` за nginx; без него контейнерът спира.
+- `docker-compose.yml`, `deploy.sh` (командите `deploy-`, `rollback-` и `status-quiz-builder`), `.env.example` – за сървъра, в `/opt/quiz-builder`.
+- `smoke-test.sh`, `test-deploy.sh` – проверките на образа и на командите за сървъра (ги пуска CI).
 
 `.dockerignore` пуска в образа **само** `site/` и `deploy/`, а `.gitignore` държи `examples/` извън хранилището.
 
-Без HTTPS сайтът работи, но браузърът не може да бъде помолен да пази проектите („persistent storage“ иска HTTPS).
+Без HTTPS сайтът работи, но браузърът не може да бъде помолен да пази проектите („persistent storage“ иска HTTPS). А паролата на входа минава некриптирана – затова само зад HTTPS.
 
 ### Без собствен сървър
+
+Тези варианти са **без вход** – сайтът е отворен за всеки, който знае адреса.
 
 - **Netlify Drop** (app.netlify.com/drop) – провлачете папката `site` в браузъра.
 - **GitHub Pages** – качете съдържанието на `site/` в хранилище и включете Pages.
@@ -69,9 +119,11 @@
 ## Какво да НЕ се публикува
 
 - `examples/10-klas (проект).zip` – куизът за 10 клас като проект за пример. Съдържа **песни и филмови откъси с авторски права** и шрифта **Aptos**, чийто лиценз е обвързан с Microsoft Office. Само за отваряне с „Отвори проект от файл“ на този компютър.
-- Шрифтове: генераторът вгражда в куиза шрифта, който учителят избере. В приложението има напомняне да се ползват свободни шрифтове (напр. от Google Fonts с кирилица). Без шрифт куизът ползва шрифта на компютъра (Segoe UI в Windows).
+- Чужди шрифтове: генераторът вгражда в куиза шрифта, който учителят избере, затова в приложението пише да се ползват само свободни шрифтове. Без избран шрифт куизът е с **Rubik** (`site/fonts/`), който е свободен (SIL Open Font License) и единственият шрифт в хранилището и в образа.
 
 ## Лицензи
+
+Шрифтът по подразбиране е **Rubik** (`site/fonts/Rubik-VariableFont_wght.ttf`, непроменен от [Google Fonts](https://github.com/google/fonts/tree/main/ofl/rubik)) под **SIL Open Font License 1.1** (`site/fonts/OFL.txt`). Лицензът позволява шрифтът да се вгражда в куизовете и да се разпространява с тях. Авторските права и лицензът са и в самия файл на шрифта, а папковата версия на куиза носи и `OFL.txt`.
 
 Аудиото и видеото се обработват с [ffmpeg.wasm](https://github.com/ffmpegwasm/ffmpeg.wasm) 0.13.0 (`site/vendor/ffmpeg/`): `@ffmpeg/ffmpeg` е под MIT, а `@ffmpeg/core` съдържа FFmpeg с libx264 под **GPL-2.0-or-later**. Файловете са непроменени от npm. Лицензите и връзките към изходния код са в `site/vendor/ffmpeg/`, а сайтът сочи към тях най-долу на началния екран. GPL изисква изходният код да е достъпен за тези, които получават програмата. Ако искате да сте напълно сигурни, сложете до файловете и архив на изходния код на версия 0.13.0 от GitHub.
 
@@ -79,8 +131,8 @@
 
 | Папка | Какво има |
 |---|---|
-| `site/` | Сайтът. `index.html` + `app/` (редакторът), `template/` (плейърът на куиза и таблото), `vendor/ffmpeg/` |
-| `deploy/` | Docker, nginx и скриптовете за сървъра |
+| `site/` | Сайтът. `index.html` + `app/` (редакторът), `template/` (плейърът на куиза и таблото), `fonts/` (Rubik), `vendor/ffmpeg/` |
+| `deploy/` | Docker, nginx, входът и скриптовете за сървъра |
 | `.github/workflows/` | Сглобяване, проверка и публикуване на образа |
 | `examples/` | Проектът за 10 клас – само локално, не е в хранилището |
 

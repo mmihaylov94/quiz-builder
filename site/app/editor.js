@@ -7,7 +7,7 @@ import { $, h, fill, num, blank, plural, fmtClock, parseClock, fmtSec, fmtSize, 
 import * as store from './store.js';
 import * as engine from './engine.js';
 import { problems as findProblems, normalize, blankProject, usedFiles } from './check.js';
-import { buildQuiz, BuildError, prepareClip, exportProject, importProject } from './build.js';
+import { buildQuiz, BuildError, prepareClip, exportProject, importProject, defaultFont } from './build.js';
 
 /* ------------------------------------------------------------------ constants */
 const TYPES = {
@@ -165,8 +165,10 @@ function previewData() {
   }));
   return d;
 }
-const previewFonts = () => [[P.fonts.regular, 400], [P.fonts.bold, 700]]
-  .filter(([f]) => f && urls.has(f)).map(([f, weight]) => ({url:urls.get(f), weight}));
+// The project's own font, or the default one (as in the generated quiz: a bold file alone is not used).
+const previewFonts = () => P.fonts.regular
+  ? [[P.fonts.regular, 400], [P.fonts.bold, 700]].filter(([f]) => f && urls.has(f)).map(([f, weight]) => ({url:urls.get(f), weight}))
+  : [defaultFont];
 
 function schedulePreview(now = false) {
   clearTimeout(pv.timer);
@@ -357,9 +359,9 @@ function settingsForm() {
     field('Текст на слайда „Край на кръга“', text(P, 'endText', {maxlength:200}),
       'Показва се след последния въпрос на всеки кръг, докато се събират листовете – преди отговорите.'),
     h('h3', {class:'sec'}, 'Шрифт'),
-    h('p', {class:'hint'}, 'По желание. Без шрифт куизът използва шрифта на компютъра, на който се пуска (в Windows – Segoe UI). ',
-      'Шрифтът се вгражда в куиза, затова използвайте само шрифт, който може да се разпространява свободно – ',
-      'напр. безплатните шрифтове с кирилица от Google Fonts (Montserrat, Rubik, Nunito…).'),
+    h('p', {class:'hint'}, 'Ако не изберете шрифт, куизът е с Rubik – свободен шрифт с кирилица, който се вгражда в куиза ',
+      'и изглежда еднакво на всеки компютър. Свой шрифт също се вгражда, затова изберете само такъв, който може ',
+      'да се разпространява свободно – напр. шрифтовете с кирилица от Google Fonts.'),
     h('div', {class:'grid fonts'}, fontSlot('regular', 'Обикновен'), fontSlot('bold', 'Удебелен (по желание)')),
   ];
 }

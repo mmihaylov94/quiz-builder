@@ -34,16 +34,25 @@ export async function prepareClip(id, q, rec, onProgress) {
   return clip;
 }
 
-const templates = {};
-async function template(name) {
-  if (!templates[name]) {
-    templates[name] = fetch(new URL(`../template/${name}`, import.meta.url)).then(r => {
-      if (!r.ok) throw new Error(`Липсва ${name} (${r.status}).`);
-      return r.text();
-    }).catch(e => { delete templates[name]; throw e; });
+// A file of the site itself (the templates, the default font), fetched once.
+const siteFiles = {};
+function siteFile(path, as = 'text') {
+  if (!siteFiles[path]) {
+    siteFiles[path] = fetch(new URL(`../${path}`, import.meta.url)).then(r => {
+      if (r.status === 401) throw new Error('Входът в сайта е изтекъл: презаредете страницата и влезте отново.');
+      if (!r.ok) throw new Error(`Липсва ${path} (${r.status}).`);
+      return as === 'blob' ? r.blob() : r.text();
+    }).catch(e => { delete siteFiles[path]; throw e; });
   }
-  return templates[name];
+  return siteFiles[path];
 }
+const template = name => siteFile(`template/${name}`);
+
+/* The quiz's font when the project has none of its own: Rubik, a free font with Cyrillic (SIL Open Font
+   License, site/fonts/OFL.txt). One variable file has every weight. Its licence goes with it: in the
+   font file's own metadata, and as OFL.txt next to it in the folder version. */
+const DEFAULT_FONT_FILE = 'Rubik-VariableFont_wght.ttf';
+export const defaultFont = {url:new URL(`../fonts/${DEFAULT_FONT_FILE}`, import.meta.url).href, weight:'300 900'};
 
 const dataURL = blob => new Promise((res, rej) => {
   const r = new FileReader();
@@ -142,13 +151,16 @@ export async function buildQuiz(id, P, {onStep = () => {}, signal} = {}) {
   await store.pruneCache(id, keep).catch(() => {});
 
   step('Сглобяване на куиза');
-  const fonts = [];
+  let fontFiles;
   if (P.fonts.regular) {
-    fonts.push({weight:400, rec:files.get(P.fonts.regular)});
-    if (P.fonts.bold && files.has(P.fonts.bold)) fonts.push({weight:700, rec:files.get(P.fonts.bold)});
+    const own = [{weight:400, rec:files.get(P.fonts.regular)}];
+    if (P.fonts.bold && files.has(P.fonts.bold)) own.push({weight:700, rec:files.get(P.fonts.bold)});
+    fontFiles = own.map(f => ({weight:f.weight, blob:f.rec.blob, ext:extOf(f.rec.path),
+      file:`QuizFont-${f.weight === 700 ? 'Bold' : 'Regular'}${extOf(f.rec.path)}`}));
+  } else {
+    fontFiles = [{weight:defaultFont.weight, blob:await siteFile(`fonts/${DEFAULT_FONT_FILE}`, 'blob'), ext:'.ttf', file:DEFAULT_FONT_FILE}];
   }
-  const fontFiles = fonts.map(f => ({...f, ext:extOf(f.rec.path), file:`QuizFont-${f.weight === 700 ? 'Bold' : 'Regular'}${extOf(f.rec.path)}`}));
-  const embeddedFonts = await Promise.all(fontFiles.map(async f => ({...f, url:await dataURL(f.rec.blob)})));
+  const embeddedFonts = await Promise.all(fontFiles.map(async f => ({...f, url:await dataURL(f.blob)})));
 
   const [quizTpl, boardTpl] = await Promise.all([template('quiz.html'), template('quiz_scoreboard.html')]);
 
@@ -170,8 +182,9 @@ export async function buildQuiz(id, P, {onStep = () => {}, signal} = {}) {
       {name:`${root}/quiz.html`, data:fillTemplate(quizTpl, {'/*FONTS*/':fontCss(linked), '/*QUIZ_DATA*/':json(data), '<!--QUIZ_ASSETS-->':''})},
       {name:`${root}/quiz_scoreboard.html`, data:fillTemplate(boardTpl, {'/*FONTS*/':fontCss(linked), '/*QUIZ_DATA*/':json(data)})},
       ...[...assets].map(([name, blob]) => ({name:`${root}/${name}`, data:blob})),
-      ...fontFiles.map(f => ({name:`${root}/assets/fonts/${f.file}`, data:f.rec.blob})),
+      ...fontFiles.map(f => ({name:`${root}/assets/fonts/${f.file}`, data:f.blob})),
     ];
+    if (!P.fonts.regular) entries.push({name:`${root}/assets/fonts/OFL.txt`, data:await siteFile('fonts/OFL.txt', 'blob')});
     return makeZip(entries);
   };
 

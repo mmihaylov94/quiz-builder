@@ -1,9 +1,10 @@
 # The quiz generator on the server. Traefik, which terminates TLS and routes by host name, runs in its
 # own stack and shares the external traefik_proxy network. This file, deploy.sh and .env (from
-# .env.example) sit together in one directory there; deploy.sh pins TAG in .env and starts the container.
+# .env.example) sit together in /opt/quiz-builder; deploy-quiz-builder (a link to deploy.sh) pins the
+# deployed commit as TAG in .env and starts the container.
 #
 # The runtime limits here (read-only root, no capabilities, memory) are the ones CI's smoke test uses
-# (.github/workflows/publish.yml), so an image that passed CI starts here too.
+# (.github/workflows/image.yml), so an image that passed CI starts here too.
 name: quiz-builder
 
 networks:
@@ -23,6 +24,10 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 64m
+    # The site's login: `deploy-quiz-builder set-login` writes both to .env (the password only as a hash).
+    environment:
+      AUTH_USER: ${AUTH_USER:?no login in .env - run deploy-quiz-builder set-login}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:?no login in .env - run deploy-quiz-builder set-login}
     # Docker keeps at most 3 × 10 MB of logs.
     logging:
       driver: json-file
